@@ -2,7 +2,7 @@
 
 Automatically refreshed daily at **08:05 UTC** directly from official `api.grants.gov/v1/api/search2` + `api.grants.gov/v1/api/fetchOpportunity` APIs (zero API keys, zero HTML scraping).
 
-- **Last Refreshed (UTC)**: `2026-12-17T17:02:07Z`
+- **Last Refreshed (UTC)**: `2026-12-17T17:03:25Z`
 - **Active Upstream Opportunities**: `1330`
 - **Snapshot Coverage**: `30` top opportunities (`28` posted, `2` forecasted)
 - **High Priority**: `23` | **Mega Grants (>= $1M ceiling or >= $5M pool)**: `17`
