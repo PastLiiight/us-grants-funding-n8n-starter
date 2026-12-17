@@ -1,0 +1,192 @@
+{
+  "name": "Past Light — US Federal Grants & SBIR Funding Daily Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "pl-grants-schedule",
+      "name": "Daily Federal Grants Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/zhengheee~us-grants-funding-diff/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.APIFY_API_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"statuses\": [\"posted\", \"forecasted\"],\n  \"keyword\": \"\",\n  \"agencies\": [],\n  \"minAwardCeiling\": 0,\n  \"onlySmallBusinessEligible\": false,\n  \"onlyNoCostSharing\": false,\n  \"fetchDetails\": true,\n  \"maxItems\": 40\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "pl-grants-apify",
+      "name": "Run Apify Federal Grants Diff",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "priority-is-high",
+              "leftValue": "={{ $json.priority }}",
+              "rightValue": "HIGH",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "pl-grants-if",
+      "name": "High Priority Federal Grant?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        740,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $json;\nconst flags = Array.isArray(r.signal_flags) ? r.signal_flags.join(', ') : '';\nconst fmt = (v) => (typeof v === 'number' && Number.isFinite(v) ? `$${v.toLocaleString('en-US')}` : 'n/a');\nconst cs = r.cost_sharing_required === false ? 'No cost sharing' : r.cost_sharing_required === true ? 'Cost sharing required' : 'Cost sharing n/a';\nconst sb = r.small_business_eligible ? 'Small Business Eligible' : 'Restricted';\nconst days = r.days_until_close != null ? `${r.days_until_close} days left` : 'Deadline n/a';\nconst lines = [\n  `[GRANTS.GOV ${(r.status || 'posted').toUpperCase()} | ${r.priority || 'HIGH'}] ${r.title || r.opportunity_number}`,\n  `Opportunity: ${r.opportunity_number || r.opportunity_id} | Agency: ${r.agency_name || r.agency_code || 'n/a'}`,\n  `Ceiling: ${fmt(r.award_ceiling_usd)} | Total Pool: ${fmt(r.estimated_funding_usd)} | Expected Awards: ${r.expected_awards ?? 'n/a'}`,\n  `Close Date: ${r.close_date || 'n/a'} (${days}) | ${sb} | ${cs}`,\n  `Contact: ${r.contact_email || r.contact_name || 'n/a'}`,\n  `Signals: ${flags || 'HIGH'}`,\n  `SHA-256: ${r.snapshot_sha256 || ''}`,\n  `Grants.gov URL: ${r.opportunity_url || ''}`\n];\nreturn {\n  json: {\n    opportunity_id: r.opportunity_id,\n    opportunity_number: r.opportunity_number,\n    status: r.status,\n    priority: r.priority,\n    signal_flags: r.signal_flags || [],\n    title: r.title,\n    agency_code: r.agency_code,\n    agency_name: r.agency_name,\n    award_ceiling_usd: r.award_ceiling_usd,\n    estimated_funding_usd: r.estimated_funding_usd,\n    close_date: r.close_date,\n    days_until_close: r.days_until_close,\n    cost_sharing_required: r.cost_sharing_required,\n    small_business_eligible: r.small_business_eligible,\n    contact_email: r.contact_email,\n    snapshot_sha256: r.snapshot_sha256,\n    opportunity_url: r.opportunity_url,\n    alert_text: lines.join('\\n')\n  }\n};"
+      },
+      "id": "pl-grants-format",
+      "name": "Format Federal Grant Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.alert_text, opportunity_id: $json.opportunity_id, opportunity_number: $json.opportunity_number, status: $json.status, priority: $json.priority, signal_flags: $json.signal_flags, title: $json.title, agency_code: $json.agency_code, agency_name: $json.agency_name, award_ceiling_usd: $json.award_ceiling_usd, estimated_funding_usd: $json.estimated_funding_usd, close_date: $json.close_date, days_until_close: $json.days_until_close, cost_sharing_required: $json.cost_sharing_required, small_business_eligible: $json.small_business_eligible, contact_email: $json.contact_email, snapshot_sha256: $json.snapshot_sha256, opportunity_url: $json.opportunity_url }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "pl-grants-webhook",
+      "name": "Push Slack / Webhook Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Daily Federal Grants Check": {
+      "main": [
+        [
+          {
+            "node": "Run Apify Federal Grants Diff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Apify Federal Grants Diff": {
+      "main": [
+        [
+          {
+            "node": "High Priority Federal Grant?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High Priority Federal Grant?": {
+      "main": [
+        [
+          {
+            "node": "Format Federal Grant Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Format Federal Grant Alert": {
+      "main": [
+        [
+          {
+            "node": "Push Slack / Webhook Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
